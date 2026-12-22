@@ -668,21 +668,7 @@ export default function Home() {
     //     job_id: jobId,
     //     status: "applied",
     //   });
-    // trova employer del job
-    const { data: jobData } = await supabase
-      .from("jobs")
-      .select("employer_id, role")
-      .eq("id", jobId)
-      .single();
-
-    if (jobData?.employer_id) {
-      await supabase.from("notifications").insert({
-        user_id: jobData.employer_id,
-        title: "Nuova candidatura",
-        body: `Nuovo candidato per ${jobData.role}`,
-        type: "application",
-      });
-    }
+    // la notifica in-app al datore la crea il database (trigger su applications)
     // ✅ manda email al datore
     await fetch("/api/send-application-email", {
       method: "POST",

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/app/lib/supabaseClient";
 import EmployerBottomBar from "@/components/EmployerBottomBar"
+import EmployerNotificationBell from "@/components/EmployerNotificationBell";
 <meta name="apple-mobile-web-app-title" content="extraJobs" />
 
 
@@ -61,6 +62,7 @@ export default function EmployerLayout({
 
   return (
     <>
+      <EmployerNotificationBell />
       {children}
       <EmployerBottomBar />
     </>
