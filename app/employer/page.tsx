@@ -1,14 +1,42 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/app/lib/supabaseClient";
 import AddJobStepper from "@/components/AddJobStepper";
-import { Modal, ActionIcon, Text, Badge, Center, Loader } from "@mantine/core";
-import { IconPlus, IconMapPin, IconCalendarEvent, IconChevronRight, IconClock } from "@tabler/icons-react";
+import ChristmasPromoBanner from "@/components/ChristmasPromoBanner";
+import {
+  Modal,
+  ActionIcon,
+  Text,
+  Badge,
+  Button
+} from "@mantine/core";
+import {
+  IconPlus,
+  IconMapPin,
+  IconCalendarEvent,
+  IconChevronRight,
+  IconClock,
+  IconGift,
+  IconCopy
+} from "@tabler/icons-react";
 import { motion } from "framer-motion";
 
+// --- PROMOZIONE NATALE ---
+const PROMO_CODE = "NATALE2026";
 
+function isChristmasPromoActive() {
+  const italyDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Rome",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+
+  return italyDate >= "2026-12-23" && italyDate < "2027-01-01";
+}
 
 // --- TIPI ---
 interface Business {
@@ -52,95 +80,136 @@ function toJobUI(r: JobRow): JobUI {
     pay: r.pay,
     startDate: new Date(r.start_date),
     endDate: new Date(r.end_date),
-    businessName: r.business_name ?? undefined,
+    businessName: r.business_name ?? undefined
   };
 }
 
 // --------------------
 // EMPLOYER PANEL
 // --------------------
-function EmployerPanel({ businesses, jobs }: { businesses: Business[], jobs: JobUI[] }) {
+function EmployerPanel({
+  businesses,
+  jobs
+}: {
+  businesses: Business[];
+  jobs: JobUI[];
+}) {
   const [opened, setOpened] = useState(false);
+  const [promoActive] = useState(() => isChristmasPromoActive());
 
-  
-  // --- FUNZIONE MODIFICATA ---
   const handleCreateJob = async (jobData: any) => {
-    const { data } = await supabase.auth.getSession();
-    const userId = data.session?.user.id;
-    if (!userId) return alert("Sessione scaduta");
+    try {
+      const {
+        data: { session }
+      } = await supabase.auth.getSession();
 
-    // LOGICA BACKDOOR: Se skipPayment è true, salviamo direttamente
-if (jobData.skipPayment) {
-      const { error } = await supabase.from("jobs").insert([
-        {
-          employer_id: userId,
-          role: jobData.role,
-          location: jobData.location,
-          pay: jobData.pay,
-          start_date: jobData.startDate, // Verifica se su DB è start_date o startDate
-          end_date: jobData.endDate,     // Verifica se su DB è end_date o endDate
-          business_name: jobData.businessName,
-          // Rimuovi o rinomina queste righe se non hai ancora creato le colonne nel DB:
-          // employment_type: jobData.employment_type,
-          // is_bubble: jobData.is_bubble,
-          // bubble_message: jobData.bubble_message,
+      if (!session) {
+        alert("Sessione scaduta. Accedi nuovamente.");
+        return;
+      }
 
-          // CAMPI PER LA BOLLA - Controlla che i nomi a sinistra siano UGUALI a quelli sul DB
-    employment_type: jobData.employment_type, // "indeterminato" o "extra"
-    is_bubble: jobData.is_bubble,             // true o false
-    bubble_message: jobData.bubble_message,   // il testo della descrizione
-    
-    status: 'published',
-        }
-      ]);
+      const res = await fetch("/api/create-checkout-session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({
+          jobData,
+          promoCode: jobData.promoCode || ""
+        })
+      });
 
-      if (error) {
-        console.error("Errore dettagliato Supabase:", error);
-        alert(`Errore: ${error.message}`); // Questo ti dirà ESATTAMENTE cosa manca
-      } else {
-        alert("Lavoro pubblicato GRATIS! 🫧");
+      const json = await res.json();
+
+      if (!res.ok) {
+        alert(json.error || "Errore durante la pubblicazione.");
+        return;
+      }
+
+      // PUBBLICAZIONE GRATUITA
+      if (json.free) {
+        alert(
+          "Complimenti! Il tuo annuncio è stato pubblicato GRATIS con NATALE2026! 🎄"
+        );
+
         setOpened(false);
         window.location.reload();
+        return;
       }
-      return;
+
+      // PAGAMENTO STRIPE
+      if (json.url) {
+        window.location.href = json.url;
+        return;
+      }
+
+      alert("Non è stato possibile completare la pubblicazione.");
+
+    } catch (error) {
+      console.error("Errore pubblicazione:", error);
+      alert("Si è verificato un errore. Riprova.");
     }
-
-    // FLUSSO NORMALE STRIPE (Se non scrivi TEST)
-    const res = await fetch("/api/create-checkout-session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jobData, userId }),
-    });
-
-    const json = await res.json();
-    if (json.url) window.location.href = json.url;
-    else alert("Errore pagamento");
   };
 
-  
+  const handleCopyPromo = async () => {
+    try {
+      await navigator.clipboard.writeText(PROMO_CODE);
+      alert("Codice NATALE2026 copiato!");
+    } catch {
+      alert("Non è stato possibile copiare il codice.");
+    }
+  };
+
   useEffect(() => {
-  const handleOpen = () => setOpened(true);
-  window.addEventListener("open-job-stepper", handleOpen);
-  return () => window.removeEventListener("open-job-stepper", handleOpen);
-}, []);
+    const handleOpen = () => setOpened(true);
+
+    window.addEventListener("open-job-stepper", handleOpen);
+
+    return () =>
+      window.removeEventListener("open-job-stepper", handleOpen);
+  }, []);
 
   return (
     <div className="relative min-h-screen bg-slate-50/50 p-6 overflow-hidden">
-      {/* Sfondi decorativi per coerenza con la Home */}
+
+      {/* SFONDI DECORATIVI */}
       <div className="absolute top-[-5%] right-[-5%] w-72 h-72 bg-blue-100/40 rounded-full blur-[100px] -z-10" />
       <div className="absolute bottom-[10%] left-[-5%] w-64 h-64 bg-emerald-100/40 rounded-full blur-[100px] -z-10" />
 
       <div className="max-w-2xl mx-auto z-10">
+
+        {/* HEADER */}
         <header className="flex justify-between items-end mb-10">
+          
           <div>
-            <h2 className="text-4xl font-black text-slate-900 tracking-tight">Dashboard</h2>
-            <p className="text-slate-500 font-bold">Gestisci i tuoi annunci attivi</p>
+            <h2 className="text-4xl font-black text-slate-900 tracking-tight">
+              Dashboard
+            </h2>
+            <p className="text-slate-500 font-bold">
+              Gestisci i tuoi annunci attivi
+            </p>
           </div>
-          <Badge size="lg" radius="md" variant="light" color="blue" className="h-8">
+
+          <Badge
+            size="lg"
+            radius="md"
+            variant="light"
+            color="blue"
+            className="h-8"
+          >
             {jobs.length} Annunci
           </Badge>
         </header>
+       {/* BANNER PROMO NATALE */}
+        <div className="mb-8">  
+  <ChristmasPromoBanner />
+</div>
 
+<div className="space-y-5"></div>
+
+
+        {/* LISTA ANNUNCI */}
         <div className="space-y-5">
           {jobs.length > 0 ? (
             jobs.map((job, index) => (
@@ -156,16 +225,30 @@ if (jobData.skipPayment) {
                     <Text className="text-2xl font-black text-slate-800 tracking-tight leading-none">
                       {job.role}
                     </Text>
+
                     <div className="flex items-center gap-1.5 text-slate-400 font-bold text-sm">
-                      <IconMapPin size={16} stroke={2.5} className="text-blue-500" />
+                      <IconMapPin
+                        size={16}
+                        stroke={2.5}
+                        className="text-blue-500"
+                      />
                       {job.businessName || job.location}
                     </div>
                   </div>
+
                   <div className="text-right">
                     <div className="text-2xl font-black text-blue-500 tracking-tighter">
                       {job.pay}
                     </div>
-                    <Badge color="emerald" variant="dot" size="sm" className="font-bold">Attivo</Badge>
+
+                    <Badge
+                      color="emerald"
+                      variant="dot"
+                      size="sm"
+                      className="font-bold"
+                    >
+                      Attivo
+                    </Badge>
                   </div>
                 </div>
 
@@ -173,18 +256,30 @@ if (jobData.skipPayment) {
                   <div className="flex gap-4">
                     <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl">
                       <IconCalendarEvent size={16} className="text-slate-500" />
+
                       <Text className="text-xs font-black text-slate-600 uppercase">
-                        {job.startDate.toLocaleDateString('it-IT', { day: '2-digit', month: 'short' })}
+                        {job.startDate.toLocaleDateString("it-IT", {
+                          day: "2-digit",
+                          month: "short"
+                        })}
                       </Text>
                     </div>
+
                     <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl">
                       <IconClock size={16} className="text-slate-500" />
+
                       <Text className="text-xs font-black text-slate-600 uppercase">
                         {job.startDate.getHours()}:00 — {job.endDate.getHours()}:00
                       </Text>
                     </div>
                   </div>
-                  <ActionIcon variant="light" radius="xl" color="blue" className="group-hover:translate-x-1 transition-transform">
+
+                  <ActionIcon
+                    variant="light"
+                    radius="xl"
+                    color="blue"
+                    className="group-hover:translate-x-1 transition-transform"
+                  >
                     <IconChevronRight size={20} />
                   </ActionIcon>
                 </div>
@@ -193,27 +288,41 @@ if (jobData.skipPayment) {
           ) : (
             <div className="text-center py-20 bg-white/50 border-2 border-dashed border-slate-200 rounded-[40px]">
               <div className="w-20 h-20 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
-                 <IconPlus size={40} />
+                <IconPlus size={40} />
               </div>
-              <Text className="text-slate-500 font-black text-xl">Nessun annuncio</Text>
-              <Text className="text-slate-400 font-bold">Inizia cliccando il tasto +</Text>
+
+              <Text className="text-slate-500 font-black text-xl">
+                Nessun annuncio
+              </Text>
+
+              <Text className="text-slate-400 font-bold">
+                Inizia cliccando il tasto +
+              </Text>
             </div>
           )}
         </div>
       </div>
 
-      <Modal 
-        opened={opened} 
-        onClose={() => setOpened(false)} 
-        title={<Text className="font-black text-2xl tracking-tighter">Nuovo Annuncio</Text>}
+      {/* MODALE NUOVO ANNUNCIO */}
+      <Modal
+        opened={opened}
+        onClose={() => setOpened(false)}
+        title={
+          <Text className="font-black text-2xl tracking-tighter">
+            Nuovo Annuncio
+          </Text>
+        }
         size="lg"
         radius="2.5rem"
         padding="xl"
-        overlayProps={{ backgroundOpacity: 0.6, blur: 8 }}
+        overlayProps={{
+          backgroundOpacity: 0.6,
+          blur: 8
+        }}
       >
-        <AddJobStepper 
-          businesses={businesses} 
-          onComplete={handleCreateJob} 
+        <AddJobStepper
+          businesses={businesses}
+          onComplete={handleCreateJob}
         />
       </Modal>
     </div>
@@ -221,41 +330,74 @@ if (jobData.skipPayment) {
 }
 
 // --------------------
-// PAGE (Main)
+// PAGE PRINCIPALE
 // --------------------
 export default function EmployerPage() {
   const router = useRouter();
+
   const [loading, setLoading] = useState(true);
-  const [employerId, setEmployerId] = useState<string | null>(null);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [jobs, setJobs] = useState<JobUI[]>([]);
 
   useEffect(() => {
     async function initEmployer() {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return router.replace("/");
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
 
-      const { data: prof } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-      if (prof?.role !== "employer") return router.replace("/");
+      if (!user) {
+        router.replace("/");
+        return;
+      }
 
-      setEmployerId(user.id);
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
 
-      const { data: bList } = await supabase.from("businesses").select("id, name, type, address, is_default").eq("owner_id", user.id);
+      if (prof?.role !== "employer") {
+        router.replace("/");
+        return;
+      }
+
+      const { data: bList } = await supabase
+        .from("businesses")
+        .select("id, name, type, address, is_default")
+        .eq("owner_id", user.id);
+
       setBusinesses((bList ?? []) as Business[]);
 
-      const { data: jList } = await supabase.from("jobs").select("*").eq("employer_id", user.id).order("created_at", { ascending: false });
+      const { data: jList } = await supabase
+        .from("jobs")
+        .select("*")
+        .eq("employer_id", user.id)
+        .order("created_at", { ascending: false });
+
       setJobs(((jList ?? []) as JobRow[]).map(toJobUI));
+
       setLoading(false);
     }
+
     initEmployer();
   }, [router]);
 
-  if (loading) return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
-      <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4" />
-      <Text className="font-black text-slate-400 tracking-widest uppercase text-xs">Caricamento</Text>
-    </div>
-  );
+  if (loading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
+        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4" />
 
-  return <EmployerPanel businesses={businesses} jobs={jobs} />;
+        <Text className="font-black text-slate-400 tracking-widest uppercase text-xs">
+          Caricamento
+        </Text>
+      </div>
+    );
+  }
+
+  return (
+    <EmployerPanel
+      businesses={businesses}
+      jobs={jobs}
+    />
+  );
 }

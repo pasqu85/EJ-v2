@@ -1,3 +1,4 @@
+
 import Stripe from "stripe";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
@@ -6,42 +7,165 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  }
 );
 
-export async function POST(req: Request) {
-  try {
-    const { jobData, userId } = await req.json();
+const PROMO_CODE = "NATALE2026";
+const PROMO_START = new Date("2026-12-23T00:00:00+01:00");
+const PROMO_END = new Date("2027-01-01T00:00:00+01:00");
 
-    if (!jobData || !userId) {
-      return NextResponse.json({ error: "Missing data" }, { status: 400 });
+export async function POST(req: Request) {
+  let employerId: string | null = null;
+  let promoWasReserved = false;
+
+  try {
+    const authorization = req.headers.get("authorization");
+    const token = authorization?.replace(/^Bearer\s+/i, "");
+
+    if (!token) {
+      return NextResponse.json(
+        { error: "Autenticazione richiesta." },
+        { status: 401 }
+      );
     }
 
-    // ✅ 1. Mappatura corretta per Supabase
-    // Questo risolve l'errore "Could not find the 'business' column"
-    // const { data: job, error } = await supabase
-    //   .from("jobs")
-    //   .insert({
-    //     role: jobData.role,
-    //     location: jobData.location,
-    //     pay: jobData.pay,
-    //     start_date: jobData.startDate, // Assicurati che sia in formato ISO string
-    //     end_date: jobData.endDate,     // Assicurati che sia in formato ISO string
-    //     business_name: jobData.businessName, // Mappa businessName su business_name
-    //     employer_id: userId,
-    //     // status: "pending",
-    //   })
-    //   .select()
-    //   .single();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser(token);
 
-    // if (error) {
-    //   console.error("SUPABASE INSERT ERROR:", error);
-    //   return NextResponse.json({ error: error.message }, { status: 500 });
-    // }
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "Sessione non valida." },
+        { status: 401 }
+      );
+    }
 
-const baseUrl = "https://www.extrajobs.app";
+    employerId = user.id;
 
-    // ✅ 2. Crea sessione Checkout Stripe
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", employerId)
+      .single();
+
+    if (profileError || profile?.role !== "employer") {
+      return NextResponse.json(
+        { error: "Non sei autorizzato a pubblicare annunci." },
+        { status: 403 }
+      );
+    }
+
+    const { jobData, promoCode } = await req.json();
+
+    if (
+      !jobData ||
+      !jobData.role ||
+      !jobData.location ||
+      !jobData.pay ||
+      !jobData.startDate ||
+      !jobData.endDate
+    ) {
+      return NextResponse.json(
+        { error: "Dati dell'annuncio incompleti." },
+        { status: 400 }
+      );
+    }
+
+    const normalizedCode = String(promoCode || "")
+      .trim()
+      .toUpperCase();
+
+    // PROMO NATALE
+    if (normalizedCode) {
+      if (normalizedCode !== PROMO_CODE) {
+        return NextResponse.json(
+          { error: "Codice promozionale non valido." },
+          { status: 400 }
+        );
+      }
+
+      const now = new Date();
+
+      if (now < PROMO_START || now >= PROMO_END) {
+        return NextResponse.json(
+          { error: "La promozione NATALE2026 non è attiva." },
+          { status: 400 }
+        );
+      }
+
+      // Prenota il diritto di utilizzo.
+      // Il vincolo UNIQUE nel database impedisce doppi utilizzi.
+      const { error: redemptionError } = await supabase
+        .from("promo_redemptions")
+        .insert({
+          employer_id: employerId,
+          promo_code: PROMO_CODE,
+        });
+
+      if (redemptionError) {
+        if (redemptionError.code === "23505") {
+          return NextResponse.json(
+            { error: "Hai già utilizzato questo codice promozionale." },
+            { status: 409 }
+          );
+        }
+
+        throw redemptionError;
+      }
+
+      promoWasReserved = true;
+
+      const { data: job, error: jobError } = await supabase
+        .from("jobs")
+        .insert({
+          employer_id: employerId,
+          role: jobData.role,
+          location: jobData.location,
+          pay: jobData.pay,
+          start_date: jobData.startDate,
+          end_date: jobData.endDate,
+          business_name: jobData.businessName || null,
+          employment_type: jobData.employment_type || "extra",
+          is_bubble: Boolean(jobData.is_bubble),
+          bubble_message: jobData.bubble_message || null,
+          status: "published",
+        })
+        .select("id")
+        .single();
+
+      if (jobError) {
+        await supabase
+          .from("promo_redemptions")
+          .delete()
+          .eq("employer_id", employerId)
+          .eq("promo_code", PROMO_CODE);
+
+        promoWasReserved = false;
+        throw jobError;
+      }
+
+      await supabase
+        .from("promo_redemptions")
+        .update({ job_id: job.id })
+        .eq("employer_id", employerId)
+        .eq("promo_code", PROMO_CODE);
+
+      return NextResponse.json({
+        free: true,
+        message: "Annuncio pubblicato gratuitamente!",
+      });
+    }
+
+    // PAGAMENTO NORMALE STRIPE
+    const baseUrl = "https://www.extrajobs.app";
+
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ["card"],
       mode: "payment",
@@ -52,30 +176,45 @@ const baseUrl = "https://www.extrajobs.app";
             product_data: {
               name: `Pubblicazione annuncio: ${jobData.role}`,
             },
-            unit_amount: 100, // 1.00€
+            unit_amount: 100,
           },
           quantity: 1,
         },
       ],
       success_url: `${baseUrl}/employer/success`,
       cancel_url: `${baseUrl}/employer`,
-
-      // ✅ Usa jobData (che hai estratto sopra) invece di body
-metadata: {
-  role: jobData.role,
-  location: jobData.location,
-  pay: jobData.pay,
-  startDate: jobData.startDate,
-  endDate: jobData.endDate,
-  businessName: jobData.businessName,
-  userId: userId,
-}
+      metadata: {
+        role: String(jobData.role),
+        location: String(jobData.location),
+        pay: String(jobData.pay),
+        startDate: String(jobData.startDate),
+        endDate: String(jobData.endDate),
+        businessName: String(jobData.businessName || ""),
+        employment_type: String(jobData.employment_type || "extra"),
+        is_bubble: String(Boolean(jobData.is_bubble)),
+        bubble_message: String(jobData.bubble_message || ""),
+        userId: employerId,
+      },
     });
 
     return NextResponse.json({ url: session.url });
 
   } catch (err) {
-    console.error("SERVER ERROR:", err);
-    return NextResponse.json({ error: "Server error" }, { status: 500 });
+    console.error("CREATE JOB ERROR:", err);
+
+    // Se qualcosa va storto dopo la prenotazione,
+    // libera il codice per permettere un nuovo tentativo.
+    if (promoWasReserved && employerId) {
+      await supabase
+        .from("promo_redemptions")
+        .delete()
+        .eq("employer_id", employerId)
+        .eq("promo_code", PROMO_CODE);
+    }
+
+    return NextResponse.json(
+      { error: "Errore durante la pubblicazione dell'annuncio." },
+      { status: 500 }
+    );
   }
 }
