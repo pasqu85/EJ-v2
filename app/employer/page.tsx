@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/app/lib/supabaseClient";
 import AddJobStepper from "@/components/AddJobStepper";
-import ChristmasPromoBanner from "@/components/ChristmasPromoBanner";
+import ChristmasPromoBanner, { Promo } from "@/components/ChristmasPromoBanner";
 import { Modal, ActionIcon, Text, Badge } from "@mantine/core";
 import {
   IconPlus,
@@ -15,18 +15,6 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { motion } from "framer-motion";
-
-// --- PROMOZIONE NATALE ---
-function isChristmasPromoActive() {
-  const italyDate = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Rome",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-
-  return italyDate >= "2026-12-23" && italyDate < "2027-01-01";
-}
 
 // --- TIPI ---
 interface Business {
@@ -82,14 +70,15 @@ function EmployerPanel({
   jobs,
   onDeleteJob,
   deletingId,
+  activePromo,
 }: {
   businesses: Business[];
   jobs: JobUI[];
   onDeleteJob: (job: JobUI, e: React.MouseEvent) => void;
   deletingId: string | null;
+  activePromo: Promo | null;
 }) {
   const [opened, setOpened] = useState(false);
-  const [promoActive] = useState(() => isChristmasPromoActive());
 
   const handleCreateJob = async (jobData: any) => {
     try {
@@ -124,7 +113,9 @@ function EmployerPanel({
       // PUBBLICAZIONE GRATUITA
       if (json.free) {
         alert(
-          "Complimenti! Il tuo annuncio è stato pubblicato GRATIS con NATALE2026! 🎄"
+          `Complimenti! Il tuo annuncio è stato pubblicato GRATIS${
+            jobData.promoCode ? ` con ${String(jobData.promoCode).toUpperCase()}` : ""
+          }! 🎄`
         );
 
         setOpened(false);
@@ -182,10 +173,10 @@ function EmployerPanel({
           </Badge>
         </header>
 
-        {/* BANNER PROMO NATALE (visibile solo dal 23/12/2026 al 31/12/2026) */}
-        {promoActive && (
+        {/* BANNER PROMO DINAMICO (letto da Supabase `promos`) */}
+        {activePromo && (
           <div className="mb-8">
-            <ChristmasPromoBanner />
+            <ChristmasPromoBanner promo={activePromo} />
           </div>
         )}
 
@@ -329,6 +320,7 @@ export default function EmployerPage() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [jobs, setJobs] = useState<JobUI[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [activePromo, setActivePromo] = useState<Promo | null>(null);
 
   const handleDeleteJob = async (job: JobUI, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -375,6 +367,34 @@ export default function EmployerPage() {
         return;
       }
 
+      const nowIso = new Date().toISOString();
+      const { data: promoRow } = await supabase
+        .from("promos")
+        .select("*")
+        .eq("active", true)
+        .lte("starts_at", nowIso)
+        .gt("ends_at", nowIso)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (promoRow) {
+        if (promoRow.one_time_per_user) {
+          const { data: used } = await supabase
+            .from("promo_redemptions")
+            .select("id")
+            .eq("employer_id", user.id)
+            .eq("promo_code", promoRow.code)
+            .maybeSingle();
+
+          setActivePromo(used ? null : (promoRow as Promo));
+        } else {
+          setActivePromo(promoRow as Promo);
+        }
+      } else {
+        setActivePromo(null);
+      }
+
       const { data: bList } = await supabase
         .from("businesses")
         .select("id, name, type, address, is_default")
@@ -414,6 +434,7 @@ export default function EmployerPage() {
       jobs={jobs}
       onDeleteJob={handleDeleteJob}
       deletingId={deletingId}
+      activePromo={activePromo}
     />
   );
 }

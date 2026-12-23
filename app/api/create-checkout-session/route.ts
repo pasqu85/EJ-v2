@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
 const ADMIN_TEST_CODE = "TESTDEV2026";
-const ADMIN_TEST_EMAILS = ["mobilebloggerblog@gmail.com"]; // <-- metti la tua email di login
+const ADMIN_TEST_EMAILS = ["mobilebloggerblog@gmail.com"];
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -18,13 +18,11 @@ const supabase = createClient(
   }
 );
 
-const PROMO_CODE = "NATALE2026";
-const PROMO_START = new Date("2026-12-23T00:00:00+01:00");
-const PROMO_END = new Date("2027-01-01T00:00:00+01:00");
+const BASE_PRICE_CENTS = 100; // 1,00 €
 
 export async function POST(req: Request) {
   let employerId: string | null = null;
-  let promoWasReserved = false;
+  let reservedPromoCode: string | null = null;
 
   try {
     const authorization = req.headers.get("authorization");
@@ -84,7 +82,7 @@ export async function POST(req: Request) {
       .trim()
       .toUpperCase();
 
-    // CODICE DI TEST RISERVATO (illimitato, solo per la tua email)
+    // 1. CODICE DI TEST RISERVATO (illimitato, solo per la tua email)
     if (normalizedCode === ADMIN_TEST_CODE) {
       const userEmail = (user.email || "").toLowerCase();
 
@@ -117,88 +115,112 @@ export async function POST(req: Request) {
       });
     }
 
-    // PROMO NATALE
+    // 2. GESTIONE PROMO DINAMICHE DAL DATABASE (`promos`)
+    let finalPriceCents = BASE_PRICE_CENTS;
+    let appliedPromoCode = "";
+
     if (normalizedCode) {
-      if (normalizedCode !== PROMO_CODE) {
+      const nowIso = new Date().toISOString();
+
+      const { data: promo, error: promoError } = await supabase
+        .from("promos")
+        .select("*")
+        .eq("code", normalizedCode)
+        .eq("active", true)
+        .lte("starts_at", nowIso)
+        .gt("ends_at", nowIso)
+        .maybeSingle();
+
+      if (promoError) throw promoError;
+
+      if (!promo) {
         return NextResponse.json(
-          { error: "Codice promozionale non valido." },
+          { error: "Codice promozionale non valido o non attivo." },
           { status: 400 }
         );
       }
 
-      const now = new Date();
+      // Se la promo è utilizzabile una sola volta per utente, verifica in promo_redemptions
+      if (promo.one_time_per_user) {
+        const { data: alreadyUsed } = await supabase
+          .from("promo_redemptions")
+          .select("id")
+          .eq("employer_id", employerId)
+          .eq("promo_code", promo.code)
+          .maybeSingle();
 
-      if (now < PROMO_START || now >= PROMO_END) {
-        return NextResponse.json(
-          { error: "La promozione NATALE2026 non è attiva." },
-          { status: 400 }
-        );
-      }
-
-      // Prenota il diritto di utilizzo.
-      // Il vincolo UNIQUE nel database impedisce doppi utilizzi.
-      const { error: redemptionError } = await supabase
-        .from("promo_redemptions")
-        .insert({
-          employer_id: employerId,
-          promo_code: PROMO_CODE,
-        });
-
-      if (redemptionError) {
-        if (redemptionError.code === "23505") {
+        if (alreadyUsed) {
           return NextResponse.json(
             { error: "Hai già utilizzato questo codice promozionale." },
             { status: 409 }
           );
         }
-
-        throw redemptionError;
       }
 
-      promoWasReserved = true;
+      const discount = Math.min(100, Math.max(0, promo.discount_percent ?? 100));
+      finalPriceCents = Math.round(BASE_PRICE_CENTS * (1 - discount / 100));
+      appliedPromoCode = promo.code;
 
-      const { data: job, error: jobError } = await supabase
-        .from("jobs")
-        .insert({
-          employer_id: employerId,
-          role: jobData.role,
-          location: jobData.location,
-          pay: jobData.pay,
-          start_date: jobData.startDate,
-          end_date: jobData.endDate,
-          business_name: jobData.businessName || null,
-          employment_type: jobData.employment_type || "extra",
-          is_bubble: Boolean(jobData.is_bubble),
-          bubble_message: jobData.bubble_message || null,
-          status: "published",
-        })
-        .select("id")
-        .single();
+      // CASO A: Sconto 100% -> Pubblicazione gratuita
+      if (finalPriceCents === 0) {
+        if (promo.one_time_per_user) {
+          const { error: redemptionError } = await supabase
+            .from("promo_redemptions")
+            .insert({
+              employer_id: employerId,
+              promo_code: promo.code,
+            });
 
-      if (jobError) {
-        await supabase
-          .from("promo_redemptions")
-          .delete()
-          .eq("employer_id", employerId)
-          .eq("promo_code", PROMO_CODE);
+          if (redemptionError) {
+            if (redemptionError.code === "23505") {
+              return NextResponse.json(
+                { error: "Hai già utilizzato questo codice promozionale." },
+                { status: 409 }
+              );
+            }
+            throw redemptionError;
+          }
 
-        promoWasReserved = false;
-        throw jobError;
+          reservedPromoCode = promo.code;
+        }
+
+        const { data: job, error: jobError } = await supabase
+          .from("jobs")
+          .insert({
+            employer_id: employerId,
+            role: jobData.role,
+            location: jobData.location,
+            pay: jobData.pay,
+            start_date: jobData.startDate,
+            end_date: jobData.endDate,
+            business_name: jobData.businessName || null,
+            employment_type: jobData.employment_type || "extra",
+            is_bubble: Boolean(jobData.is_bubble),
+            bubble_message: jobData.bubble_message || null,
+            status: "published",
+          })
+          .select("id")
+          .single();
+
+        if (jobError) throw jobError;
+
+        if (reservedPromoCode) {
+          await supabase
+            .from("promo_redemptions")
+            .update({ job_id: job.id })
+            .eq("employer_id", employerId)
+            .eq("promo_code", reservedPromoCode);
+          reservedPromoCode = null;
+        }
+
+        return NextResponse.json({
+          free: true,
+          message: "Annuncio pubblicato gratuitamente!",
+        });
       }
-
-      await supabase
-        .from("promo_redemptions")
-        .update({ job_id: job.id })
-        .eq("employer_id", employerId)
-        .eq("promo_code", PROMO_CODE);
-
-      return NextResponse.json({
-        free: true,
-        message: "Annuncio pubblicato gratuitamente!",
-      });
     }
 
-    // PAGAMENTO NORMALE STRIPE
+    // 3. PAGAMENTO STRIPE (prezzo pieno 1,00 € oppure scontato, es. 0,50 € con VALENTINO2027)
     const baseUrl = "https://www.extrajobs.app";
 
     const session = await stripe.checkout.sessions.create({
@@ -209,9 +231,11 @@ export async function POST(req: Request) {
           price_data: {
             currency: "eur",
             product_data: {
-              name: `Pubblicazione annuncio: ${jobData.role}`,
+              name: appliedPromoCode
+                ? `Pubblicazione annuncio: ${jobData.role} (Promo ${appliedPromoCode})`
+                : `Pubblicazione annuncio: ${jobData.role}`,
             },
-            unit_amount: 100,
+            unit_amount: finalPriceCents,
           },
           quantity: 1,
         },
@@ -228,23 +252,21 @@ export async function POST(req: Request) {
         employment_type: String(jobData.employment_type || "extra"),
         is_bubble: String(Boolean(jobData.is_bubble)),
         bubble_message: String(jobData.bubble_message || ""),
+        promoCode: appliedPromoCode,
         userId: employerId,
       },
     });
 
     return NextResponse.json({ url: session.url });
-
   } catch (err) {
     console.error("CREATE JOB ERROR:", err);
 
-    // Se qualcosa va storto dopo la prenotazione,
-    // libera il codice per permettere un nuovo tentativo.
-    if (promoWasReserved && employerId) {
+    if (reservedPromoCode && employerId) {
       await supabase
         .from("promo_redemptions")
         .delete()
         .eq("employer_id", employerId)
-        .eq("promo_code", PROMO_CODE);
+        .eq("promo_code", reservedPromoCode);
     }
 
     return NextResponse.json(
