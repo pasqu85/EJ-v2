@@ -628,60 +628,71 @@ export default function Home() {
     router.replace("/"); // niente /login (eviti 404)
   }
 
-  const handleApply = async (jobId: string) => {
-    const {
-      data: { user },
-      error: uErr,
-    } = await supabase.auth.getUser();
+const handleApply = async (jobId: string) => {
+  const {
+    data: { user },
+    error: uErr,
+  } = await supabase.auth.getUser();
 
-    if (uErr) {
-      console.error(uErr);
-      return;
-    }
+  if (uErr) {
+    console.error(uErr);
+    return;
+  }
 
-    if (!user) {
-      alert("Devi essere loggato");
-      return;
-    }
+  if (!user) {
+    alert("Devi essere loggato");
+    return;
+  }
 
-    // ✅ inserisce candidatura nel DB
-    const { error } = await supabase
-      .from("applications")
-      .insert({
-        worker_id: user.id,
+  // ✅ inserisce candidatura nel DB
+  const { error } = await supabase.from("applications").insert({
+    worker_id: user.id,
+    job_id: jobId,
+    status: "applied",
+  });
+
+  // evita errore se già candidato
+  // @ts-ignore
+  if (error && error.code !== "23505") {
+    console.error(error);
+    alert("Errore candidatura");
+    return;
+  }
+
+  // ✅ trova employer del job e crea la notifica con meta (job_id e worker_id)
+  const { data: jobData } = await supabase
+    .from("jobs")
+    .select("employer_id, role")
+    .eq("id", jobId)
+    .single();
+
+  if (jobData?.employer_id) {
+    await supabase.from("notifications").insert({
+      user_id: jobData.employer_id,
+      title: "Nuova candidatura",
+      body: `Nuovo candidato per ${jobData.role}`,
+      type: "application",
+      meta: {
+        type: "applied",
         job_id: jobId,
-        status: "applied",
-      });
-
-    // evita errore se già candidato
-    // @ts-ignore
-    if (error && error.code !== "23505") {
-      console.error(error);
-      alert("Errore candidatura");
-      return;
-    }
-
-    // await supabase
-    //   .from("applications")
-    //   .insert({
-    //     worker_id: user.id,
-    //     job_id: jobId,
-    //     status: "applied",
-    //   });
-    // la notifica in-app al datore la crea il database (trigger su applications)
-    // ✅ manda email al datore
-    await fetch("/api/send-application-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jobId }),
+        worker_id: user.id,
+      },
     });
+  }
 
-    // aggiorna UI locale
-    setAppliedJobs((prev) => [...prev, jobId]);
+  // ✅ manda email al datore
+  await fetch("/api/send-application-email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jobId }),
+  });
 
-    // notifica ApplicationsPage
-    window.dispatchEvent(new Event("applications-updated"));
-  };
+  // aggiorna UI locale
+  setAppliedJobs((prev) => [...prev, jobId]);
+
+  // notifica ApplicationsPage
+  window.dispatchEvent(new Event("applications-updated"));
+};
 
   const handleWithdraw = async (jobId: string) => {
     try {

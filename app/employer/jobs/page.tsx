@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "@/app/lib/supabaseClient";
 
 import {
@@ -62,7 +63,7 @@ type Applicant = {
 // HELPERS
 // --------------------
 function waLink(phone: string, text?: string) {
-  const clean = phone.replace(/[^\d]/g, ""); // wa.me vuole solo numeri
+  const clean = phone.replace(/[^\d]/g, "");
   const msg = text ? `?text=${encodeURIComponent(text)}` : "";
   return `https://wa.me/${clean}${msg}`;
 }
@@ -71,7 +72,6 @@ function fullName(w: Applicant["worker"]) {
   const n = `${w?.name ?? ""} ${w?.surname ?? ""}`.trim();
   if (n) return n;
 
-  // fallback: mostra ID corto
   const short = w?.id ? w.id.slice(0, 8) : "";
   return short ? `Utente • ${short}` : "Candidato";
 }
@@ -96,7 +96,6 @@ function ApplicantsSheet({
     <AnimatePresence>
       {open && job && (
         <>
-          {/* overlay */}
           <motion.div
             className="fixed inset-0 z-[80] bg-black/35 backdrop-blur-sm"
             initial={{ opacity: 0 }}
@@ -105,7 +104,6 @@ function ApplicantsSheet({
             onClick={onClose}
           />
 
-          {/* sheet */}
           <motion.div
             className="fixed left-0 right-0 bottom-0 z-[90] mx-auto w-full max-w-xl"
             initial={{ y: 40, opacity: 0 }}
@@ -114,13 +112,11 @@ function ApplicantsSheet({
             transition={{ type: "tween", duration: 0.18 }}
           >
             <div className="mx-3 mb-3 rounded-3xl bg-white shadow-2xl border overflow-hidden">
-              {/* handle */}
               <div className="flex justify-center pt-3">
                 <div className="w-10 h-1.5 rounded-full bg-gray-300" />
               </div>
 
               <div className="p-4 space-y-4">
-                {/* header */}
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-xl font-bold flex items-center gap-2">
@@ -141,7 +137,6 @@ function ApplicantsSheet({
                   </button>
                 </div>
 
-                {/* content */}
                 {loading && (
                   <div className="bg-white rounded-2xl border p-4 shadow-sm">
                     Caricamento...
@@ -223,8 +218,13 @@ function ApplicantsSheet({
   );
 }
 
+// --------------------
+// PAGE
+// --------------------
 export default function EmployerJobsPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const focusedJobId = searchParams.get("jobId");
 
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
@@ -232,6 +232,42 @@ export default function EmployerJobsPage() {
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [loadingApplicants, setLoadingApplicants] = useState(false);
+
+  const openApplicants = useCallback(async (job: Job) => {
+    setSelectedJob(job);
+    setApplicants([]);
+    setLoadingApplicants(true);
+
+    const { data, error } = await supabase
+      .from("employer_applicants")
+      .select(
+        "application_id, created_at, worker_id, name, surname, phone, avatar_url"
+      )
+      .eq("job_id", job.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error(error);
+      setApplicants([]);
+      setLoadingApplicants(false);
+      return;
+    }
+
+    const mapped: Applicant[] = ((data as any[]) ?? []).map((r) => ({
+      application_id: r.application_id,
+      created_at: r.created_at,
+      worker: {
+        id: r.worker_id,
+        name: r.name,
+        surname: r.surname,
+        phone: r.phone,
+        avatar_url: r.avatar_url,
+      },
+    }));
+
+    setApplicants(mapped);
+    setLoadingApplicants(false);
+  }, []);
 
   // ✅ Load jobs dal DB (solo employer)
   useEffect(() => {
@@ -303,36 +339,19 @@ export default function EmployerJobsPage() {
     };
   }, [router]);
 
-  async function openApplicants(job: Job) {
-    setSelectedJob(job);
-    setApplicants([]);
-    setLoadingApplicants(true);
+  // ✅ Se si arriva da una notifica con ?jobId=..., apre subito lo sheet candidati di quel lavoro
+  useEffect(() => {
+    if (!focusedJobId || jobs.length === 0) return;
+    const match = jobs.find((j) => j.id === focusedJobId);
+    if (match) {
+      openApplicants(match);
+    }
+  }, [focusedJobId, jobs, openApplicants]);
 
-    // ✅ Join robusto usando FK esplicita:
-    // applications.worker_id -> profiles.id
-const { data, error } = await supabase
-  .from("employer_applicants")
-  .select(
-    "application_id, created_at, worker_id, name, surname, phone, avatar_url"
-  )
-  .eq("job_id", job.id)
-  .order("created_at", { ascending: false });
-
-const mapped: Applicant[] = ((data as any[]) ?? []).map((r) => ({
-  application_id: r.application_id,
-  created_at: r.created_at,
-  worker: {
-    id: r.worker_id,
-    name: r.name,
-    surname: r.surname,
-    phone: r.phone,
-    avatar_url: r.avatar_url,
-  },
-}));
-
-    setApplicants(mapped);
-    setLoadingApplicants(false);
-  }
+  // ✅ Lista filtrata: solo l'annuncio della notifica oppure tutti
+  const displayedJobs = focusedJobId
+    ? jobs.filter((j) => j.id === focusedJobId)
+    : jobs;
 
   return (
     <div className="px-4 pt-10 pb-28 max-w-xl mx-auto">
@@ -353,34 +372,52 @@ const mapped: Applicant[] = ((data as any[]) ?? []).map((r) => ({
           </Text>
         </Box>
 
-<Button
-  leftSection={<IconPlus size={18} className="!text-white" />} 
-  radius="xl"
-  size="md"
-  onClick={() => router.push("/employer")}
-  // Usiamo classi Tailwind con ! per forzare il colore sopra ogni altra regola
-  className="!bg-blue-400 !text-white shadow-lg shadow-blue-500 hover:!bg-blue-700 transition-all border-none"
-  styles={{
-    root: { color: '#ffffff !important' }, // Forza il bianco nel modulo CSS di Mantine
-    label: { color: '#ffffff !important' }  // Forza il bianco nell'etichetta interna
-  }}
->
-  <span className="!text-white font-bold">Pubblica</span>
-</Button>
+        <Button
+          leftSection={<IconPlus size={18} className="!text-white" />}
+          radius="xl"
+          size="md"
+          onClick={() => router.push("/employer")}
+          className="!bg-blue-400 !text-white shadow-lg shadow-blue-500 hover:!bg-blue-700 transition-all border-none"
+          styles={{
+            root: { color: "#ffffff !important" },
+            label: { color: "#ffffff !important" },
+          }}
+        >
+          <span className="!text-white font-bold">Pubblica</span>
+        </Button>
       </Group>
+
+      {/* ✅ Banner visibile solo quando si arriva da una notifica */}
+      {focusedJobId && (
+        <div className="mb-4 flex items-center justify-between rounded-2xl border border-blue-100 bg-blue-50/80 px-4 py-3">
+          <span className="text-xs font-bold text-blue-900">
+            Stai visualizzando solo l'annuncio della notifica
+          </span>
+          <Link
+            href="/employer/jobs"
+            className="text-xs font-black text-blue-600 !no-underline hover:underline"
+          >
+            Mostra tutti
+          </Link>
+        </div>
+      )}
 
       {loadingJobs ? (
         <div className="bg-white rounded-2xl border p-4 shadow-sm">
           Caricamento...
         </div>
-      ) : jobs.length === 0 ? (
-        <p className="text-gray-500">Non hai ancora pubblicato lavori.</p>
+      ) : displayedJobs.length === 0 ? (
+        <p className="text-gray-500">
+          {focusedJobId
+            ? "Annuncio non trovato o eliminato."
+            : "Non hai ancora pubblicato lavori."}
+        </p>
       ) : (
         <Stack gap="md">
-          {jobs.map((job) => (
+          {displayedJobs.map((job) => (
             <Paper
               key={job.id}
-              onClick={() => openApplicants(job)} // ✅ apre lista candidati
+              onClick={() => openApplicants(job)}
               p="lg"
               radius="20px"
               withBorder
@@ -443,7 +480,6 @@ const mapped: Applicant[] = ((data as any[]) ?? []).map((r) => ({
         </Stack>
       )}
 
-      {/* ✅ SHEET CANDIDATI */}
       <ApplicantsSheet
         open={!!selectedJob}
         job={selectedJob}

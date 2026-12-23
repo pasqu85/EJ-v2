@@ -70,14 +70,14 @@ serve(async (req) => {
         : `${worker?.name ?? "Utente"} ${worker?.surname ?? ""} ha annullato la candidatura per: ${(app.jobs as any).role}`;
 
     await supabase.from("notifications").insert({
-      user_id: employerId,
-      title,
-      message,
+      user_id: jobData.employer_id,
+      title: "Nuova candidatura",
+      body: `Nuovo candidato per ${jobData.role}`,
+      type: "application",
       meta: {
-        type,
-        application_id,
-        job_id: app.job_id,
-        worker_id: app.worker_id,
+        type: "applied",
+        job_id: jobId,
+        worker_id: user.id,
       },
     });
 
