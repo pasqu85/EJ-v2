@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -6,33 +5,24 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/app/lib/supabaseClient";
 import AddJobStepper from "@/components/AddJobStepper";
 import ChristmasPromoBanner from "@/components/ChristmasPromoBanner";
-import {
-  Modal,
-  ActionIcon,
-  Text,
-  Badge,
-  Button
-} from "@mantine/core";
+import { Modal, ActionIcon, Text, Badge } from "@mantine/core";
 import {
   IconPlus,
   IconMapPin,
   IconCalendarEvent,
   IconChevronRight,
   IconClock,
-  IconGift,
-  IconCopy
+  IconTrash,
 } from "@tabler/icons-react";
 import { motion } from "framer-motion";
 
 // --- PROMOZIONE NATALE ---
-const PROMO_CODE = "NATALE2026";
-
 function isChristmasPromoActive() {
   const italyDate = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Rome",
     year: "numeric",
     month: "2-digit",
-    day: "2-digit"
+    day: "2-digit",
   }).format(new Date());
 
   return italyDate >= "2026-12-23" && italyDate < "2027-01-01";
@@ -80,7 +70,7 @@ function toJobUI(r: JobRow): JobUI {
     pay: r.pay,
     startDate: new Date(r.start_date),
     endDate: new Date(r.end_date),
-    businessName: r.business_name ?? undefined
+    businessName: r.business_name ?? undefined,
   };
 }
 
@@ -89,10 +79,14 @@ function toJobUI(r: JobRow): JobUI {
 // --------------------
 function EmployerPanel({
   businesses,
-  jobs
+  jobs,
+  onDeleteJob,
+  deletingId,
 }: {
   businesses: Business[];
   jobs: JobUI[];
+  onDeleteJob: (job: JobUI, e: React.MouseEvent) => void;
+  deletingId: string | null;
 }) {
   const [opened, setOpened] = useState(false);
   const [promoActive] = useState(() => isChristmasPromoActive());
@@ -100,7 +94,7 @@ function EmployerPanel({
   const handleCreateJob = async (jobData: any) => {
     try {
       const {
-        data: { session }
+        data: { session },
       } = await supabase.auth.getSession();
 
       if (!session) {
@@ -112,12 +106,12 @@ function EmployerPanel({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`
+          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({
           jobData,
-          promoCode: jobData.promoCode || ""
-        })
+          promoCode: jobData.promoCode || "",
+        }),
       });
 
       const json = await res.json();
@@ -145,19 +139,9 @@ function EmployerPanel({
       }
 
       alert("Non è stato possibile completare la pubblicazione.");
-
     } catch (error) {
       console.error("Errore pubblicazione:", error);
       alert("Si è verificato un errore. Riprova.");
-    }
-  };
-
-  const handleCopyPromo = async () => {
-    try {
-      await navigator.clipboard.writeText(PROMO_CODE);
-      alert("Codice NATALE2026 copiato!");
-    } catch {
-      alert("Non è stato possibile copiare il codice.");
     }
   };
 
@@ -166,22 +150,18 @@ function EmployerPanel({
 
     window.addEventListener("open-job-stepper", handleOpen);
 
-    return () =>
-      window.removeEventListener("open-job-stepper", handleOpen);
+    return () => window.removeEventListener("open-job-stepper", handleOpen);
   }, []);
 
   return (
     <div className="relative min-h-screen bg-slate-50/50 p-6 overflow-hidden">
-
       {/* SFONDI DECORATIVI */}
       <div className="absolute top-[-5%] right-[-5%] w-72 h-72 bg-blue-100/40 rounded-full blur-[100px] -z-10" />
       <div className="absolute bottom-[10%] left-[-5%] w-64 h-64 bg-emerald-100/40 rounded-full blur-[100px] -z-10" />
 
       <div className="max-w-2xl mx-auto z-10">
-
         {/* HEADER */}
         <header className="flex justify-between items-end mb-10">
-          
           <div>
             <h2 className="text-4xl font-black text-slate-900 tracking-tight">
               Dashboard
@@ -201,13 +181,13 @@ function EmployerPanel({
             {jobs.length} Annunci
           </Badge>
         </header>
-       {/* BANNER PROMO NATALE */}
-        <div className="mb-8">  
-  <ChristmasPromoBanner />
-</div>
 
-<div className="space-y-5"></div>
-
+        {/* BANNER PROMO NATALE (visibile solo dal 23/12/2026 al 31/12/2026) */}
+        {promoActive && (
+          <div className="mb-8">
+            <ChristmasPromoBanner />
+          </div>
+        )}
 
         {/* LISTA ANNUNCI */}
         <div className="space-y-5">
@@ -260,7 +240,7 @@ function EmployerPanel({
                       <Text className="text-xs font-black text-slate-600 uppercase">
                         {job.startDate.toLocaleDateString("it-IT", {
                           day: "2-digit",
-                          month: "short"
+                          month: "short",
                         })}
                       </Text>
                     </div>
@@ -274,14 +254,27 @@ function EmployerPanel({
                     </div>
                   </div>
 
-                  <ActionIcon
-                    variant="light"
-                    radius="xl"
-                    color="blue"
-                    className="group-hover:translate-x-1 transition-transform"
-                  >
-                    <IconChevronRight size={20} />
-                  </ActionIcon>
+                  <div className="flex items-center gap-2">
+                    <ActionIcon
+                      variant="light"
+                      radius="xl"
+                      color="red"
+                      loading={deletingId === job.id}
+                      aria-label={`Elimina ${job.role}`}
+                      onClick={(e) => onDeleteJob(job, e)}
+                    >
+                      <IconTrash size={18} />
+                    </ActionIcon>
+
+                    <ActionIcon
+                      variant="light"
+                      radius="xl"
+                      color="blue"
+                      className="group-hover:translate-x-1 transition-transform"
+                    >
+                      <IconChevronRight size={20} />
+                    </ActionIcon>
+                  </div>
                 </div>
               </motion.div>
             ))
@@ -317,13 +310,10 @@ function EmployerPanel({
         padding="xl"
         overlayProps={{
           backgroundOpacity: 0.6,
-          blur: 8
+          blur: 8,
         }}
       >
-        <AddJobStepper
-          businesses={businesses}
-          onComplete={handleCreateJob}
-        />
+        <AddJobStepper businesses={businesses} onComplete={handleCreateJob} />
       </Modal>
     </div>
   );
@@ -338,11 +328,35 @@ export default function EmployerPage() {
   const [loading, setLoading] = useState(true);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [jobs, setJobs] = useState<JobUI[]>([]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleDeleteJob = async (job: JobUI, e: React.MouseEvent) => {
+    e.stopPropagation();
+
+    const confirmed = window.confirm(
+      `Vuoi eliminare definitivamente l'annuncio "${job.role}"?`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(job.id);
+
+    const { error } = await supabase.from("jobs").delete().eq("id", job.id);
+
+    setDeletingId(null);
+
+    if (error) {
+      console.error("Errore eliminazione annuncio:", error);
+      alert("Impossibile eliminare l'annuncio. Riprova.");
+      return;
+    }
+
+    setJobs((prev) => prev.filter((j) => j.id !== job.id));
+  };
 
   useEffect(() => {
     async function initEmployer() {
       const {
-        data: { user }
+        data: { user },
       } = await supabase.auth.getUser();
 
       if (!user) {
@@ -398,6 +412,8 @@ export default function EmployerPage() {
     <EmployerPanel
       businesses={businesses}
       jobs={jobs}
+      onDeleteJob={handleDeleteJob}
+      deletingId={deletingId}
     />
   );
 }

@@ -28,6 +28,7 @@ import {
   IconUsers,
   IconBrandWhatsapp,
   IconX,
+  IconTrash,
 } from "@tabler/icons-react";
 
 import { AnimatePresence, motion } from "framer-motion";
@@ -228,6 +229,7 @@ export default function EmployerJobsPage() {
 
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [applicants, setApplicants] = useState<Applicant[]>([]);
@@ -268,6 +270,38 @@ export default function EmployerJobsPage() {
     setApplicants(mapped);
     setLoadingApplicants(false);
   }, []);
+
+  // ✅ Elimina lavoro dal DB
+  const handleDeleteJob = async (job: Job, e: React.MouseEvent) => {
+    e.stopPropagation();
+
+    const confirmed = window.confirm(
+      `Vuoi eliminare definitivamente l'annuncio "${job.role}"?`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(job.id);
+
+    const { error } = await supabase.from("jobs").delete().eq("id", job.id);
+
+    setDeletingId(null);
+
+    if (error) {
+      console.error("Errore eliminazione annuncio:", error);
+      alert("Impossibile eliminare l'annuncio. Riprova.");
+      return;
+    }
+
+    setJobs((prev) => prev.filter((j) => j.id !== job.id));
+
+    if (selectedJob?.id === job.id) {
+      setSelectedJob(null);
+    }
+
+    if (focusedJobId === job.id) {
+      router.replace("/employer/jobs");
+    }
+  };
 
   // ✅ Load jobs dal DB (solo employer)
   useEffect(() => {
@@ -471,9 +505,23 @@ export default function EmployerJobsPage() {
                   </Group>
                 </Stack>
 
-                <ActionIcon variant="subtle" color="gray" radius="xl" size="lg">
-                  <IconChevronRight size={20} />
-                </ActionIcon>
+                <Group gap={6} wrap="nowrap">
+                  <ActionIcon
+                    variant="light"
+                    color="red"
+                    radius="xl"
+                    size="lg"
+                    loading={deletingId === job.id}
+                    aria-label={`Elimina ${job.role}`}
+                    onClick={(e) => handleDeleteJob(job, e)}
+                  >
+                    <IconTrash size={18} />
+                  </ActionIcon>
+
+                  <ActionIcon variant="subtle" color="gray" radius="xl" size="lg">
+                    <IconChevronRight size={20} />
+                  </ActionIcon>
+                </Group>
               </Group>
             </Paper>
           ))}

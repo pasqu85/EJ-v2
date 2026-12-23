@@ -1,9 +1,11 @@
-
 import Stripe from "stripe";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+
+const ADMIN_TEST_CODE = "TESTDEV2026";
+const ADMIN_TEST_EMAILS = ["mobilebloggerblog@gmail.com"]; // <-- metti la tua email di login
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -81,6 +83,39 @@ export async function POST(req: Request) {
     const normalizedCode = String(promoCode || "")
       .trim()
       .toUpperCase();
+
+    // CODICE DI TEST RISERVATO (illimitato, solo per la tua email)
+    if (normalizedCode === ADMIN_TEST_CODE) {
+      const userEmail = (user.email || "").toLowerCase();
+
+      if (!ADMIN_TEST_EMAILS.map((e) => e.toLowerCase()).includes(userEmail)) {
+        return NextResponse.json(
+          { error: "Codice promozionale non valido." },
+          { status: 400 }
+        );
+      }
+
+      const { error: testJobError } = await supabase.from("jobs").insert({
+        employer_id: employerId,
+        role: jobData.role,
+        location: jobData.location,
+        pay: jobData.pay,
+        start_date: jobData.startDate,
+        end_date: jobData.endDate,
+        business_name: jobData.businessName || null,
+        employment_type: jobData.employment_type || "extra",
+        is_bubble: Boolean(jobData.is_bubble),
+        bubble_message: jobData.bubble_message || null,
+        status: "published",
+      });
+
+      if (testJobError) throw testJobError;
+
+      return NextResponse.json({
+        free: true,
+        message: "Annuncio di test pubblicato gratuitamente!",
+      });
+    }
 
     // PROMO NATALE
     if (normalizedCode) {
