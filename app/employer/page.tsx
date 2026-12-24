@@ -10,7 +10,6 @@ import {
   IconPlus,
   IconMapPin,
   IconCalendarEvent,
-  IconChevronRight,
   IconClock,
   IconTrash,
 } from "@tabler/icons-react";
@@ -145,19 +144,19 @@ function EmployerPanel({
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-slate-50/50 p-6 overflow-hidden">
+    <div className="relative min-h-screen bg-slate-50/50 px-4 pt-6 pb-28 sm:p-6 overflow-x-clip">
       {/* SFONDI DECORATIVI */}
       <div className="absolute top-[-5%] right-[-5%] w-72 h-72 bg-blue-100/40 rounded-full blur-[100px] -z-10" />
       <div className="absolute bottom-[10%] left-[-5%] w-64 h-64 bg-emerald-100/40 rounded-full blur-[100px] -z-10" />
 
       <div className="max-w-2xl mx-auto z-10">
         {/* HEADER */}
-        <header className="flex justify-between items-end mb-10">
-          <div>
-            <h2 className="text-4xl font-black text-slate-900 tracking-tight">
+        <header className="flex flex-wrap items-start justify-between gap-3 mb-8 pr-12 sm:pr-0">
+          <div className="min-w-0">
+            <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight leading-none">
               Dashboard
             </h2>
-            <p className="text-slate-500 font-bold">
+            <p className="text-slate-500 font-bold text-sm sm:text-base mt-1.5">
               Gestisci i tuoi annunci attivi
             </p>
           </div>
@@ -167,7 +166,7 @@ function EmployerPanel({
             radius="md"
             variant="light"
             color="blue"
-            className="h-8"
+            className="h-8 shrink-0 whitespace-nowrap"
           >
             {jobs.length} Annunci
           </Badge>
@@ -189,11 +188,11 @@ function EmployerPanel({
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.1 }}
-                className="group relative bg-white/80 backdrop-blur-sm p-6 !rounded-[32px] border-2 border-white shadow-xl shadow-slate-200/50 hover:border-blue-500/20 transition-all cursor-pointer"
+                className="group relative bg-white/80 backdrop-blur-sm p-5 sm:p-6 !rounded-[28px] sm:!rounded-[32px] border-2 border-white shadow-xl shadow-slate-200/50 hover:border-blue-500/20 transition-all cursor-pointer"
               >
-                <div className="flex justify-between items-start mb-4">
-                  <div className="space-y-1">
-                    <Text className="text-2xl font-black text-slate-800 tracking-tight leading-none">
+                <div className="flex justify-between items-start gap-3 mb-4">
+                  <div className="space-y-1 min-w-0">
+                    <Text className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight leading-tight">
                       {job.role}
                     </Text>
 
@@ -201,34 +200,42 @@ function EmployerPanel({
                       <IconMapPin
                         size={16}
                         stroke={2.5}
-                        className="text-blue-500"
+                        className="text-blue-500 shrink-0"
                       />
-                      {job.businessName || job.location}
+                      <span className="truncate">
+                        {job.businessName || job.location}
+                      </span>
                     </div>
                   </div>
 
-                  <div className="text-right">
-                    <div className="text-2xl font-black text-blue-500 tracking-tighter">
+                  <div className="text-right shrink-0">
+                    <div className="text-2xl font-black text-blue-500 tracking-tighter leading-none">
                       {job.pay}
                     </div>
 
                     <Badge
                       color="emerald"
-                      variant="dot"
+                      variant="light"
                       size="sm"
-                      className="font-bold"
+                      className="font-bold whitespace-nowrap mt-1.5"
+                      leftSection={
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
+                      }
                     >
                       Attivo
                     </Badge>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                  <div className="flex gap-4">
-                    <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl">
-                      <IconCalendarEvent size={16} className="text-slate-500" />
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl whitespace-nowrap shrink-0">
+                      <IconCalendarEvent
+                        size={15}
+                        className="text-slate-500 shrink-0"
+                      />
 
-                      <Text className="text-xs font-black text-slate-600 uppercase">
+                      <Text className="text-xs font-black text-slate-600 uppercase whitespace-nowrap">
                         {job.startDate.toLocaleDateString("it-IT", {
                           day: "2-digit",
                           month: "short",
@@ -236,16 +243,16 @@ function EmployerPanel({
                       </Text>
                     </div>
 
-                    <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl">
-                      <IconClock size={16} className="text-slate-500" />
+                    <div className="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl whitespace-nowrap shrink-0">
+                      <IconClock size={15} className="text-slate-500 shrink-0" />
 
-                      <Text className="text-xs font-black text-slate-600 uppercase">
+                      <Text className="text-xs font-black text-slate-600 uppercase whitespace-nowrap">
                         {job.startDate.getHours()}:00 — {job.endDate.getHours()}:00
                       </Text>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 p-1 shrink-0">
                     <ActionIcon
                       variant="light"
                       radius="xl"
@@ -255,15 +262,6 @@ function EmployerPanel({
                       onClick={(e) => onDeleteJob(job, e)}
                     >
                       <IconTrash size={18} />
-                    </ActionIcon>
-
-                    <ActionIcon
-                      variant="light"
-                      radius="xl"
-                      color="blue"
-                      className="group-hover:translate-x-1 transition-transform"
-                    >
-                      <IconChevronRight size={20} />
                     </ActionIcon>
                   </div>
                 </div>

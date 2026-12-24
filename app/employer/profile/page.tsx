@@ -120,7 +120,7 @@ const [profileRes, companiesRes] = await Promise.all([
             </Stack>
             <ActionIcon 
               variant="cyan-400/20" 
-              className="bg-white/20 hover:bg-white/30 border-white/20 backdrop-blur-md shadow-lg" 
+              className="absolute top-4 right-16 flex h-10 w-10 items-center bg-white/20 hover:bg-white/30 border-white/20 backdrop-blur-md shadow-lg" 
               radius="xl" size="xl"
               onClick={() => router.push("/employer/profile/edit")}
             >
@@ -160,7 +160,7 @@ const [profileRes, companiesRes] = await Promise.all([
               <Button 
                 variant="subtle" 
                 size="compact-xs" 
-                leftSection={<IconPlus size={14}/>}
+                leftSection={<IconPlus size={1}/>}
                 onClick={() => router.push("/employer/profile/edit")}
               >
                 Aggiungi
@@ -207,7 +207,7 @@ const [profileRes, companiesRes] = await Promise.all([
 
           {/* AZIONI RAPIDE */}
           <Stack gap="md">
-            <MenuButton icon={IconShieldCheck} label="Privacy & Termini" onClick={() => router.push("/privacy")} />
+            <MenuButton icon={IconShieldCheck} label="Privacy & Termini" onClick={() => router.push("/privacy")}/>
             <MenuButton icon={IconLogout} label="Disconnetti Account" color="red" onClick={handleLogout} />
           </Stack>
 
@@ -227,7 +227,7 @@ function MenuButton({ icon: Icon, label, onClick, color = "blue" }: any) {
     <button
       onClick={onClick}
       className={clsx(
-        "w-full flex items-center justify-between p-5 transition-all active:scale-[0.98] !rounded-[24px] border",
+        "w-full flex items-center justify-between p-4 transition-all active:scale-[0.98] !rounded-[24px] border",
         isRed ? "bg-red-50/50 border-red-100" : "bg-white border-slate-100 shadow-sm hover:shadow-md"
       )}
     >

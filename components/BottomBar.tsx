@@ -11,7 +11,6 @@ import {
   IconUserCircle,
 } from "@tabler/icons-react";
 
-// Stile Liquid Glass iOS / Netflix Fluid
 const LIQUID_GLASS_NETFLIX = {
   background:
     "linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.15) 100%)",
@@ -35,7 +34,6 @@ const allTabs: {
 }[] = [
   { id: "home", label: "Home", Icon: IconHome },
   { id: "applications", label: "Candidature", Icon: IconChecklist },
-  { id: "search", label: "Cerca", Icon: IconSearch },
   { id: "profile", label: "Profilo", Icon: IconUserCircle },
 ];
 
@@ -51,14 +49,17 @@ export default function BottomBar({
   onBackHome: () => void;
 }) {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
+    let activeMount = true;
+
     async function getAvatar() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
 
-      if (!user) return;
+      if (!user || !activeMount) return;
 
       const { data } = await supabase
         .from("profiles")
@@ -66,35 +67,39 @@ export default function BottomBar({
         .eq("id", user.id)
         .single();
 
-      if (data?.avatar_url) {
+      if (activeMount && data?.avatar_url) {
+        setImgError(false);
         setAvatarUrl(data.avatar_url);
       }
     }
 
     getAvatar();
+    return () => {
+      activeMount = false;
+    };
   }, []);
 
+  const showAvatar = Boolean(avatarUrl) && !imgError;
+
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60]">
-      {/* PILLOLA UNICA LIQUID GLASS CON TUTTI I BOTTONI */}
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-24px)]">
       <motion.div
-        layout
         style={LIQUID_GLASS_NETFLIX}
-        className="relative overflow-hidden !rounded-full p-2"
+        className="relative !rounded-full p-2"
       >
-        {/* Riflesso di luce superiore "Liquid Specular" */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-4 top-0 h-[45%] rounded-full bg-gradient-to-b from-white/70 to-transparent"
         />
 
-        <div className="relative z-10 flex items-center gap-2">
+        <div className="relative z-10 flex items-center gap-2 shrink-0">
           {allTabs.map(({ id, label, Icon }) => {
             const active = activeTab === id;
 
             return (
               <motion.button
                 key={id}
+                type="button"
                 onClick={() => {
                   if (id === "search") {
                     onSearch();
@@ -107,14 +112,13 @@ export default function BottomBar({
                 whileTap={{ scale: 0.92 }}
                 transition={{ type: "spring", stiffness: 450, damping: 30 }}
                 className={clsx(
-                  "relative flex h-12 items-center justify-center gap-2 px-4 !rounded-full transition-colors duration-300 select-none",
+                  "relative flex h-12 shrink-0 items-center justify-center gap-2 px-4 !rounded-full transition-colors duration-300 select-none",
                   active
                     ? "text-emerald-950 font-black"
-                    : "text-slate-600 hover:text-slate-900"
+                    : "text-slate-700 hover:text-slate-950"
                 )}
                 aria-label={label}
               >
-                {/* PILLOLA ATTIVA LIQUID GLASS */}
                 {active && (
                   <motion.div
                     layoutId="liquidActivePillWorkerFixed"
@@ -127,25 +131,24 @@ export default function BottomBar({
                   />
                 )}
 
-                {/* AVATAR O ICONA */}
-                {id === "profile" && avatarUrl ? (
+                {id === "profile" && showAvatar ? (
                   <img
-                    src={avatarUrl}
+                    src={avatarUrl!}
                     alt="Profilo"
+                    onError={() => setImgError(true)}
                     className={clsx(
-                      "relative z-10 w-6 h-6 object-cover rounded-full",
-                      active ? "ring-2 ring-emerald-500" : "opacity-80"
+                      "relative z-10 w-6 h-6 shrink-0 object-cover rounded-full",
+                      active ? "ring-2 ring-emerald-500" : "opacity-90"
                     )}
                   />
                 ) : (
                   <Icon
                     size={22}
                     stroke={active ? 2.8 : 2}
-                    className="relative z-10"
+                    className="relative z-10 shrink-0"
                   />
                 )}
 
-                {/* TESTO DINAMICO ESPANDIBILE (STILE NETFLIX) */}
                 <AnimatePresence initial={false}>
                   {active && (
                     <motion.span

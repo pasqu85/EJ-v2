@@ -798,7 +798,7 @@ const handleApply = async (jobId: string) => {
                 {/* BOTTONE WORKER */}
                 <button
                   onClick={() => setEntryChoice("worker")}
-                  className="group mb-4 relative overflow-hidden w-full flex items-center gap-5 p-10 backdrop-blur-md !rounded-[32px] border-white shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] hover:shadow-emerald-600 hover:border-emerald-500/30 transition-all duration-300 active:scale-95"
+                  className="group mb-4 relative overflow-hidden w-full flex items-center gap-3 p-10 backdrop-blur-md !rounded-[32px] border-white shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] hover:shadow-emerald-600 hover:border-emerald-500/30 transition-all duration-300 active:scale-95"
                 >
                   <div className="w-14 h-14 mb-4 !rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-lg shadow-emerald-200 group-hover:rotate-6 transition-transform">
                     <IconBriefcase size={30} stroke={2.5} />
@@ -808,14 +808,14 @@ const handleApply = async (jobId: string) => {
                     <div className="text-sm font-bold text-slate-400">Trova turni extra oggi</div>
                   </div>
                   <div className="ml-auto opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">→</div>
+                    <div className="w-8 h-8 !rounded-full bg-slate-100 flex items-center justify-center text-slate-400">→</div>
                   </div>
                 </button>
 
                 {/* BOTTONE EMPLOYER */}
                 <button
                   onClick={() => setEntryChoice("employer")}
-                  className="mb-4 group relative overflow-hidden w-full flex items-center gap-5 p-10 backdrop-blur-md !rounded-[32px] border-blue shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] hover:shadow-blue-600 hover:border-blue-500/30 transition-all duration-300 active:scale-95"
+                  className="mb-4 group relative overflow-hidden w-full flex items-center gap-3 p-10 backdrop-blur-md !rounded-[32px] border-blue shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] hover:shadow-blue-600 hover:border-blue-500/30 transition-all duration-300 active:scale-95"
                 >
                   <div className="w-14 h-14 !rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-200 group-hover:rotate-6 transition-transform">
                     <IconBuildingStore size={30} stroke={2.5} />
